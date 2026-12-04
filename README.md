@@ -37,6 +37,7 @@ You can get full details on the extensions from the main `rocker --help` command
 - home -- Mount the user's home directory into the container
 - pulse -- Mount pulse audio into the container
 - ssh -- Pass through ssh access to the container.
+- ccache -- Use ccache in the container with a compiler cache directory on the host, so rebuilds in fresh containers are fast. See [Compiler cache](#compiler-cache).
 
 As well as access to many of the docker arguments as well such as `device`, `env`, `volume`, `name`, `network`, `ipc`, `privileged`, and resource limits (`cpus`, `memory`, `shm-size`).
 
@@ -231,3 +232,16 @@ It will process the same as `docker`'s `--volume` option, `rocker --volume` take
 - 2nd field: (optional) the path where the file or directory is mounted in the container.
    - If only the 1st field is supplied, same value as the 1st field will be populated as the 2nd field.
 - 3rd field: (optional) bind propagation as `ro`, `z`, and `Z`. See [docs.docker.com](https://docs.docker.com/storage/bind-mounts/) for further detail.
+
+## Compiler cache
+
+`--ccache` makes compilations inside the container go through [ccache](https://ccache.dev) and keeps the cache in a directory on the host, so rebuilding a workspace in a new container reuses the objects compiled by earlier containers.
+
+    rocker --ccache --user --volume ~/ros2_ws -- osrf/ros:jazzy-desktop bash -c 'cd ~/ros2_ws && colcon build'
+
+- ccache is installed in the image if it does not have it (with `apt-get`), and its compiler wrappers in `/usr/lib/ccache` are put first on the `PATH`, so `cc`, `gcc`, `c++` and `g++` (and therefore CMake and colcon) use it.
+- The host directory is mounted at `/ccache` and `CCACHE_DIR` points to it. By default it is the directory ccache uses on the host: `$CCACHE_DIR`, `~/.ccache` if it exists, otherwise `$XDG_CACHE_HOME/ccache` (`~/.cache/ccache`). Use `--ccache-dir DIR` to choose another one, for example one cache per workspace. It is created if it does not exist.
+- Use it together with `--user`, otherwise the files in the cache are written by root.
+- The cache size and other settings come from the `ccache.conf` in that directory, see `ccache --max-size`.
+
+**Only share a cache with code that you trust.** Any container that uses the cache can write to it, and a poisoned cache entry would end up in the builds of every later container and of the host.
