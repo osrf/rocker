@@ -25,7 +25,7 @@ import pwd
 import pytest
 from io import BytesIO as StringIO
 import grp
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 
 from rocker.core import DockerImageGenerator
@@ -554,7 +554,15 @@ class PulseExtensionTest(unittest.TestCase):
         self.assertTrue(plugin_load_parser_correctly(pulse_plugin))
         
         mock_cliargs = {}
-        snippet = p.get_snippet(mock_cliargs)
+        fictional = {
+            "user_id": 1234,
+            "audio_group_id": 29,
+            "XDG_RUNTIME_DIR": "/run/user/1234",
+            }
+
+        with patch.object(p, "get_environment_subs", return_value=fictional):
+            snippet = p.get_snippet(mock_cliargs)
+            docker_args = p.get_docker_args(mock_cliargs)
         #first line
         self.assertIn('RUN mkdir -p /etc/pulse', snippet)
         self.assertIn('default-server = unix:/run/user/', snippet) #skipping user id that's system dependent
@@ -563,7 +571,6 @@ class PulseExtensionTest(unittest.TestCase):
         #last line
         self.assertIn('> /etc/pulse/client.conf', snippet)
         self.assertEqual(p.get_preamble(mock_cliargs), '')
-        docker_args = p.get_docker_args(mock_cliargs)
         self.assertIn('-v /run/user/', docker_args)
         self.assertIn('/pulse:/run/user/', docker_args)
         self.assertIn('/pulse --device /dev/snd ', docker_args)
@@ -571,6 +578,30 @@ class PulseExtensionTest(unittest.TestCase):
         self.assertIn('/pulse/native -v', docker_args)
         self.assertIn('/pulse/native:', docker_args)
         self.assertIn('/pulse/native --group-add', docker_args)
+
+    def test_pulse_validate_environment_with_audio_group(self):
+        p = list_plugins()['pulse']()
+        mock_parser = MagicMock()
+        with patch('rocker.extensions.grp.getgrnam', return_value=MagicMock(gr_gid=29)):
+            p.validate_environment({'pulse': True}, mock_parser)
+        mock_parser.error.assert_not_called()
+
+    def test_pulse_validate_environment_without_audio_group(self):
+        p = list_plugins()['pulse']()
+        mock_parser = MagicMock()
+        with patch('rocker.extensions.grp.getgrnam', side_effect=KeyError("getgrnam(): name not found: 'audio'")):
+            p.validate_environment({'pulse': True}, mock_parser)
+        mock_parser.error.assert_called_once()
+        error_msg = mock_parser.error.call_args[0][0]
+        self.assertIn('--pulse', error_msg)
+        self.assertIn("'audio' group", error_msg)
+
+    def test_pulse_validate_environment_not_requested(self):
+        p = list_plugins()['pulse']()
+        mock_parser = MagicMock()
+        with patch('rocker.extensions.grp.getgrnam', side_effect=KeyError('audio')):
+            p.validate_environment({}, mock_parser)
+        mock_parser.error.assert_not_called()
 
 EXPECTED_DEV_HELPERS_SNIPPET = """# workspace development helpers
 RUN apt-get update \\
