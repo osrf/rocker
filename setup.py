@@ -45,6 +45,7 @@ kwargs = {
             'detect_docker_image_os = rocker.cli:detect_image_os',
         ],
         'rocker.extensions': [
+            'ccache = rocker.ccache_extension:Ccache',
             'cpu_limits = rocker.constraint_extensions:CpuLimits',
             'cuda = rocker.nvidia_extension:Cuda',
             'detach = rocker.extensions:Detach',
