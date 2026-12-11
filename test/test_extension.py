@@ -554,11 +554,7 @@ class PulseExtensionTest(unittest.TestCase):
         self.assertTrue(plugin_load_parser_correctly(pulse_plugin))
         
         mock_cliargs = {}
-        fictional = {
-            "user_id": 1234,
-            "audio_group_id": 29,
-            "XDG_RUNTIME_DIR": "/run/user/1234",
-            }
+        mock_audio_group = MagicMock(gr_gid=29)
 
         with patch('rocker.extensions.grp.getgrnam', return_value=mock_audio_group), \
              patch('rocker.extensions.os.getuid', return_value=1234), \
@@ -567,19 +563,14 @@ class PulseExtensionTest(unittest.TestCase):
             docker_args = p.get_docker_args(mock_cliargs)
         #first line
         self.assertIn('RUN mkdir -p /etc/pulse', snippet)
-        self.assertIn('default-server = unix:/run/user/', snippet) #skipping user id that's system dependent
+        self.assertIn('default-server = unix:/run/user/1234/pulse/native', snippet)
         self.assertIn('autospawn = no', snippet)
         self.assertIn('daemon-binary = /bin/true', snippet)
         #last line
         self.assertIn('> /etc/pulse/client.conf', snippet)
         self.assertEqual(p.get_preamble(mock_cliargs), '')
-        self.assertIn('-v /run/user/', docker_args)
-        self.assertIn('/pulse:/run/user/', docker_args)
-        self.assertIn('/pulse --device /dev/snd ', docker_args)
-        self.assertIn(' -e PULSE_SERVER=unix', docker_args)
-        self.assertIn('/pulse/native -v', docker_args)
-        self.assertIn('/pulse/native:', docker_args)
-        self.assertIn('/pulse/native --group-add', docker_args)
+        self.assertIn('-v /run/user/1234/pulse:/run/user/1234/pulse --device /dev/snd ', docker_args)
+        self.assertIn(' -e PULSE_SERVER=unix:/run/user/1234/pulse/native -v /run/user/1234/pulse/native:/run/user/1234/pulse/native --group-add 29 ', docker_args)
 
     def test_pulse_validate_environment_with_audio_group(self):
         p = list_plugins()['pulse']()
