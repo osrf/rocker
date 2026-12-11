@@ -282,6 +282,16 @@ class PulseAudio(RockerExtension):
             self._env_subs['audio_group_id'] = grp.getgrnam('audio').gr_gid
         return self._env_subs
 
+    def validate_environment(self, cliargs, parser):
+        """Report a missing host 'audio' group instead of failing with a traceback."""
+        if cliargs.get(self.name):
+            try:
+                grp.getgrnam('audio')
+            except KeyError:
+                parser.error("--pulse was specified, but the host has no 'audio' group.\n"
+                             "         The pulse extension adds the container to the host's 'audio' group to "
+                             "access /dev/snd. It requires a Linux host with that group (macOS has none).")
+
     def get_preamble(self, cliargs):
         return ''
 
