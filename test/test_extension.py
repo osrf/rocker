@@ -560,7 +560,9 @@ class PulseExtensionTest(unittest.TestCase):
             "XDG_RUNTIME_DIR": "/run/user/1234",
             }
 
-        with patch.object(p, "get_environment_subs", return_value=fictional):
+        with patch('rocker.extensions.grp.getgrnam', return_value=mock_audio_group), \
+             patch('rocker.extensions.os.getuid', return_value=1234), \
+             patch.dict(os.environ, {'XDG_RUNTIME_DIR': '/run/user/1234'}):
             snippet = p.get_snippet(mock_cliargs)
             docker_args = p.get_docker_args(mock_cliargs)
         #first line
