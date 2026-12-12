@@ -283,7 +283,7 @@ class PulseAudio(RockerExtension):
         return self._env_subs
 
     def validate_environment(self, cliargs, parser):
-        """Report a missing host 'audio' group instead of failing with a traceback."""
+        """Report a missing host 'audio' group or XDG_RUNTIME_DIR instead of generating broken docker arguments."""
         if cliargs.get(self.name):
             try:
                 grp.getgrnam('audio')
@@ -291,6 +291,10 @@ class PulseAudio(RockerExtension):
                 parser.error("--pulse was specified, but the host has no 'audio' group.\n"
                              "         The pulse extension adds the container to the host's 'audio' group to "
                              "access /dev/snd. It requires a Linux host with that group (macOS has none).")
+            if not os.getenv('XDG_RUNTIME_DIR'):
+                parser.error("--pulse was specified, but XDG_RUNTIME_DIR is not set.\n"
+                             "         It is needed to locate the pulse audio socket. If you are running rocker "
+                             "with sudo, run it as your own user instead (add your user to the docker group).")
 
     def get_preamble(self, cliargs):
         return ''

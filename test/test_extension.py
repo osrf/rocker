@@ -575,24 +575,41 @@ class PulseExtensionTest(unittest.TestCase):
     def test_pulse_validate_environment_with_audio_group(self):
         p = list_plugins()['pulse']()
         mock_parser = MagicMock()
-        with patch('rocker.extensions.grp.getgrnam', return_value=MagicMock(gr_gid=29)):
+        with patch('rocker.extensions.grp.getgrnam', return_value=MagicMock(gr_gid=29)), \
+             patch.dict(os.environ, {'XDG_RUNTIME_DIR': '/run/user/1000'}):
             p.validate_environment({'pulse': True}, mock_parser)
         mock_parser.error.assert_not_called()
 
     def test_pulse_validate_environment_without_audio_group(self):
         p = list_plugins()['pulse']()
         mock_parser = MagicMock()
-        with patch('rocker.extensions.grp.getgrnam', side_effect=KeyError("getgrnam(): name not found: 'audio'")):
+        with patch('rocker.extensions.grp.getgrnam', side_effect=KeyError("getgrnam(): name not found: 'audio'")), \
+             patch.dict(os.environ, {'XDG_RUNTIME_DIR': '/run/user/1000'}):
             p.validate_environment({'pulse': True}, mock_parser)
         mock_parser.error.assert_called_once()
         error_msg = mock_parser.error.call_args[0][0]
         self.assertIn('--pulse', error_msg)
         self.assertIn("'audio' group", error_msg)
 
+    def test_pulse_validate_environment_without_xdg_runtime_dir(self):
+        p = list_plugins()['pulse']()
+        mock_parser = MagicMock()
+        with patch('rocker.extensions.grp.getgrnam', return_value=MagicMock(gr_gid=29)), \
+             patch.dict(os.environ):
+            os.environ.pop('XDG_RUNTIME_DIR', None)
+            p.validate_environment({'pulse': True}, mock_parser)
+        mock_parser.error.assert_called_once()
+        error_msg = mock_parser.error.call_args[0][0]
+        self.assertIn('--pulse', error_msg)
+        self.assertIn('XDG_RUNTIME_DIR', error_msg)
+        self.assertIn('sudo', error_msg)
+
     def test_pulse_validate_environment_not_requested(self):
         p = list_plugins()['pulse']()
         mock_parser = MagicMock()
-        with patch('rocker.extensions.grp.getgrnam', side_effect=KeyError('audio')):
+        with patch('rocker.extensions.grp.getgrnam', side_effect=KeyError('audio')), \
+             patch.dict(os.environ):
+            os.environ.pop('XDG_RUNTIME_DIR', None)
             p.validate_environment({}, mock_parser)
         mock_parser.error.assert_not_called()
 
